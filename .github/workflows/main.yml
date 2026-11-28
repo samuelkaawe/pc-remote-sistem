@@ -1,0 +1,145 @@
+
+name: Windows EXE + Instalador
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows EXE + Instalador
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Detectar projeto
+        id: project
+        shell: pwsh
+        run: |
+          if (Test-Path "SmartPCBoost") {
+            $dir = "SmartPCBoost"
+          } else {
+            $dir = "."
+          }
+
+          "dir=$dir" >> $env:GITHUB_OUTPUT
+
+          Write-Host "Projeto encontrado em: $dir"
+
+      - name: Instalar dependências
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+
+          $dir = "${{ steps.project.outputs.dir }}"
+
+          if (Test-Path "$dir/requirements.txt") {
+            pip install -r "$dir/requirements.txt"
+          }
+
+          pip install pyinstaller
+
+      - name: Verificar arquivos
+        shell: pwsh
+        run: |
+          $dir = "${{ steps.project.outputs.dir }}"
+          Get-ChildItem $dir -Force
+
+      - name: Gerar SmartPCBoost.exe
+        shell: pwsh
+        run: |
+          $dir = "${{ steps.project.outputs.dir }}"
+
+          $candidates = @(
+            "$dir/main.py",
+            "$dir/app.py",
+            "$dir/SmartPCBoost.py",
+            "$dir/src/main.py"
+          )
+
+          $entry = $null
+
+          foreach ($file in $candidates) {
+            if (Test-Path $file) {
+              $entry = $file
+              break
+            }
+          }
+
+          if (-not $entry) {
+            throw "Arquivo principal Python não encontrado."
+          }
+
+          Write-Host "Arquivo principal: $entry"
+
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --onedir `
+            --windowed `
+            --name SmartPCBoost `
+            --distpath "$env:GITHUB_WORKSPACE\dist" `
+            --workpath "$env:GITHUB_WORKSPACE\build" `
+            --specpath "$env:GITHUB_WORKSPACE" `
+            "$entry"
+
+      - name: Verificar executável
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist/SmartPCBoost/SmartPCBoost.exe")) {
+            throw "Executável não encontrado!"
+          }
+
+          Write-Host "Executável gerado com sucesso!"
+
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+
+      - name: Preparar instalador Inno Setup
+        shell: pwsh
+        run: |
+          $iss = "installer/SmartPCBoost.iss"
+
+          if (-not (Test-Path $iss)) {
+            throw "Arquivo installer/SmartPCBoost.iss não encontrado."
+          }
+
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+
+          if (-not (Test-Path $compiler)) {
+            $compiler = "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          }
+
+          if (-not (Test-Path $compiler)) {
+            throw "Compilador Inno Setup não encontrado."
+          }
+
+          & $compiler $iss
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao compilar instalador."
+          }
+
+      - name: Enviar executável e instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartPCBoost-Windows
+          path: |
+            dist/SmartPCBoost/**
+            installer/Output/*.exe
+            installer/output/*.exe
+          if-no-files-found: error
+          retention-days: 30
