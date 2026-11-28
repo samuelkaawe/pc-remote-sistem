@@ -1,0 +1,14 @@
+# Núcleo (Etapas 1-3 usam apenas psutil + biblioteca padrão)
+psutil>=5.9
+# Interface (PySide6) e servidor local (FastAPI)
+PySide6>=6.6
+fastapi>=0.110
+uvicorn[standard]>=0.29
+websockets>=12
+qrcode[pil]>=7.4
+cryptography>=42
+nvidia-ml-py>=12  # leitura de GPU NVIDIA (uso, temperatura, VRAM) via NVML
+# Empacotamento
+pyinstaller>=6.5
+# Testes (os atuais usam unittest da biblioteca padrão)
+pytest>=8
